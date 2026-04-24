@@ -1,0 +1,41 @@
+{
+  "name": "vulnhub-manage",
+  "version": "1.0.0",
+  "description": "VulnHub Manage — Enterprise Security Operations Platform",
+  "private": true,
+  "scripts": {
+    "server:dev": "node --watch server/index.js",
+    "server:start": "node server/index.js",
+    "client:dev": "cd client && npm run dev",
+    "client:build": "cd client && npm run build",
+    "db:migrate": "npx prisma migrate dev --schema=server/prisma/schema.prisma",
+    "db:push": "npx prisma db push --schema=server/prisma/schema.prisma",
+    "db:seed": "node server/prisma/seed.js",
+    "db:studio": "npx prisma studio --schema=server/prisma/schema.prisma",
+    "dev": "concurrently \"npm run server:dev\" \"npm run client:dev\"",
+    "start": "npm run server:start"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1035.0",
+    "@aws-sdk/client-s3": "^3.750.0",
+    "@aws-sdk/client-ses": "^3.750.0",
+    "@prisma/client": "^6.19.3",
+    "compression": "^1.8.1",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "express-rate-limit": "^7.5.0",
+    "google-auth-library": "^10.6.2",
+    "helmet": "^8.1.0",
+    "html-pdf-node": "^1.0.8",
+    "html-to-docx": "^1.8.0",
+    "jsonwebtoken": "^9.0.3",
+    "morgan": "^1.10.0",
+    "multer": "^2.1.1",
+    "uuid": "^14.0.0"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "prisma": "^6.19.3"
+  }
+}
