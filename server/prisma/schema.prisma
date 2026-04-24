@@ -1,0 +1,301 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Users ──────────────────────────────────────────────
+
+enum Role {
+  admin
+  security_manager
+  security_engineer
+  developer
+  readonly
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  avatar    String?
+  role      Role     @default(readonly)
+  team      String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  reportedVulns  Vulnerability[] @relation("Reporter")
+  assignedVapts  VaptSchedule[]  @relation("AssignedEngineer")
+  generatedReports Report[]      @relation("GeneratedBy")
+  comments       VulnComment[]
+  apiKeys        ApiKey[]
+
+  @@map("users")
+}
+
+// ─── Assets ─────────────────────────────────────────────
+
+enum AssetType {
+  web_app
+  mobile_app
+  api
+  infrastructure
+  domain
+}
+
+enum Criticality {
+  critical
+  non_critical
+}
+
+enum Environment {
+  production
+  staging
+  dev
+}
+
+model Asset {
+  id             String       @id @default(uuid())
+  assetId        String       @unique @map("asset_id") // ASSET-001
+  name           String
+  domain         String?
+  assetType      AssetType    @map("asset_type")
+  owner          String       // team/business unit
+  criticality    Criticality
+  environment    Environment  @default(production)
+  ipAddress      String?      @map("ip_address")
+  techStack      String?      @map("tech_stack")
+  complianceTags String?      @map("compliance_tags") // comma-separated: PCI,SOC2,HIPAA
+  description    String?
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  // Relations
+  vulnerabilities Vulnerability[]
+  vaptSchedules   VaptSchedule[]
+  reports         Report[]
+
+  @@map("assets")
+}
+
+// ─── Vulnerabilities ────────────────────────────────────
+
+enum Severity {
+  critical
+  high
+  medium
+  low
+}
+
+enum VulnStatus {
+  new
+  in_review
+  in_progress
+  pending_retest
+  closed
+  wont_fix
+  duplicate
+  false_positive
+}
+
+model Vulnerability {
+  id               String     @id @default(uuid())
+  vulnId           String     @unique @map("vuln_id") // VULN-2026-0001
+  title            String
+  description      String
+  assetId          String     @map("asset_id")
+  severity         Severity
+  status           VulnStatus @default(new)
+  cvssScore        Float?     @map("cvss_score")
+  cweId            String?    @map("cwe_id")
+  owaspCategory    String?    @map("owasp_category")
+  stepsToReproduce String     @map("steps_to_reproduce")
+  impact           String
+  remediation      String?
+  reporterId       String     @map("reporter_id")
+  assignedTeam     String?    @map("assigned_team")
+  devrevId         String?    @map("devrev_id") // DevRev Issue ID
+  reportId         String?    @map("report_id")
+  vaptScheduleId   String?    @map("vapt_schedule_id")
+  slaDeadline      DateTime?  @map("sla_deadline")
+  resolvedAt       DateTime?  @map("resolved_at")
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+
+  // Relations
+  asset        Asset          @relation(fields: [assetId], references: [id])
+  reporter     User           @relation("Reporter", fields: [reporterId], references: [id])
+  vaptSchedule VaptSchedule?  @relation(fields: [vaptScheduleId], references: [id])
+  comments     VulnComment[]
+  evidence     VulnEvidence[]
+
+  @@index([assetId])
+  @@index([severity])
+  @@index([status])
+  @@index([devrevId])
+  @@index([vaptScheduleId])
+  @@map("vulnerabilities")
+}
+
+model VulnComment {
+  id        String   @id @default(uuid())
+  vulnId    String   @map("vuln_id")
+  userId    String   @map("user_id")
+  comment   String
+  imagePath String?  @map("image_path")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  vulnerability Vulnerability @relation(fields: [vulnId], references: [id], onDelete: Cascade)
+  user          User          @relation(fields: [userId], references: [id])
+
+  @@map("vuln_comments")
+}
+
+model VulnEvidence {
+  id              String   @id @default(uuid())
+  vulnId          String   @map("vuln_id")
+  method          String
+  url             String
+  host            String?
+  port            Int?
+  protocol        String?
+  requestHeaders  String?  @map("request_headers")
+  requestBody     String?  @map("request_body")
+  responseHeaders String?  @map("response_headers")
+  responseBody    String?  @map("response_body")
+  responseCode    Int?     @map("response_code")
+  contentType     String?  @map("content_type")
+  contentLength   Int?     @map("content_length")
+  imagePath       String?  @map("image_path")
+  timestamp       DateTime?
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  vulnerability Vulnerability @relation(fields: [vulnId], references: [id], onDelete: Cascade)
+
+  @@index([vulnId])
+  @@map("vuln_evidence")
+}
+
+// ─── VAPT Schedule ──────────────────────────────────────
+
+enum VaptStatus {
+  scheduled
+  in_progress
+  completed
+  overdue
+}
+
+enum VaptType {
+  full
+  partial
+  retest
+}
+
+model VaptSchedule {
+  id            String     @id @default(uuid())
+  assetId       String     @map("asset_id")
+  assignedToId  String     @map("assigned_to")
+  vaptType      VaptType   @default(full) @map("vapt_type")
+  status        VaptStatus @default(scheduled)
+  scopeNotes    String?    @map("scope_notes")
+  lastVaptDate  DateTime?  @map("last_vapt_date")
+  nextDueDate   DateTime   @map("next_due_date")
+  completedDate DateTime?  @map("completed_date")
+  reportId      String?    @map("report_id")
+  startedAt     DateTime?  @map("started_at")
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+
+  // Relations
+  asset           Asset           @relation(fields: [assetId], references: [id])
+  assignedTo      User            @relation("AssignedEngineer", fields: [assignedToId], references: [id])
+  vulnerabilities Vulnerability[]
+
+  @@index([assetId])
+  @@index([status])
+  @@index([nextDueDate])
+  @@map("vapt_schedules")
+}
+
+// ─── Reports ────────────────────────────────────────────
+
+enum ReportType {
+  vapt
+  executive
+  compliance
+}
+
+model Report {
+  id                 String     @id @default(uuid())
+  reportId           String     @unique @map("report_id") // RPT-2026-001
+  reportType         ReportType @map("report_type")
+  assetId            String?    @map("asset_id")
+  testingPeriodStart DateTime?  @map("testing_period_start")
+  testingPeriodEnd   DateTime?  @map("testing_period_end")
+  generatedById      String     @map("generated_by")
+  notes              String?
+  s3Key              String?    @map("s3_key") // S3 path for the generated file
+  fileFormat         String?    @map("file_format") // pdf, csv, json
+  createdAt          DateTime   @default(now()) @map("created_at")
+
+  // Relations
+  asset       Asset? @relation(fields: [assetId], references: [id])
+  generatedBy User   @relation("GeneratedBy", fields: [generatedById], references: [id])
+
+  @@map("reports")
+}
+
+// ─── API Keys ───────────────────────────────────────────
+
+enum ApiKeyScope {
+  read
+  read_write
+}
+
+model ApiKey {
+  id          String      @id @default(uuid())
+  name        String      // e.g. "CI/CD Pipeline", "Burp Scanner"
+  keyHash     String      @unique @map("key_hash") // SHA-256 hash of the key
+  keyPrefix   String      @map("key_prefix") // First 8 chars for identification
+  userId      String      @map("user_id") // Owner of the key
+  roleScope   Role?       @map("role_scope") // Optional: override role (must be <= user's role)
+  scope       ApiKeyScope @default(read_write) // read or read_write
+  ipWhitelist String[]    @map("ip_whitelist") // Optional: restrict to specific IPs/CIDRs
+  active      Boolean     @default(true)
+  expiresAt   DateTime?   @map("expires_at")
+  lastUsedAt  DateTime?   @map("last_used_at")
+  usageCount  Int         @default(0) @map("usage_count")
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([keyHash])
+  @@index([userId])
+  @@map("api_keys")
+}
+
+// ─── Audit Log ──────────────────────────────────────────
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?  @map("user_id")
+  userEmail  String?  @map("user_email")
+  action     String   // e.g. "vuln.created", "asset.updated", "user.role_changed"
+  resource   String   // e.g. "vulnerability", "asset", "user"
+  resourceId String?  @map("resource_id")
+  details    Json?    // additional context
+  ipAddress  String?  @map("ip_address")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
